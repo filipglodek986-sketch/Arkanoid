@@ -1,7 +1,12 @@
 #include "Ball.h"
+#include "Brick.h"
+#include "Level.h"
+#include "LevelLibrary.h"
 #include "Paddle.h"
+#include "Player.h"
 #include "TestRunner.h"
 #include <string>
+#include <vector>
 
 void addPaddleTests(TestRunner& runner)
 {
@@ -54,7 +59,7 @@ void addBallTests(TestRunner& runner)
     {
         Ball ball({-5.f, 300.f}, 8.f, 300.f);
         ball.setVelocity({-100.f, 0.f});
-        ball.bounceFromWalls(sf::FloatRect({0.f, 0.f}, {800.f, 600.f}));
+        ball.bounceFromWalls(sf::FloatRect({0.f, 40.f}, {800.f, 560.f}));
         return ball.getVelocity().x > 0.f && ball.getPosition().x == 0.f;
     });
 
@@ -62,16 +67,16 @@ void addBallTests(TestRunner& runner)
     {
         Ball ball({795.f, 300.f}, 8.f, 300.f);
         ball.setVelocity({100.f, 0.f});
-        ball.bounceFromWalls(sf::FloatRect({0.f, 0.f}, {800.f, 600.f}));
+        ball.bounceFromWalls(sf::FloatRect({0.f, 40.f}, {800.f, 560.f}));
         return ball.getVelocity().x < 0.f;
     });
 
     runner.add("Ball_BouncesFromTopWall", []
     {
-        Ball ball({300.f, -5.f}, 8.f, 300.f);
+        Ball ball({300.f, 30.f}, 8.f, 300.f);
         ball.setVelocity({0.f, -100.f});
-        ball.bounceFromWalls(sf::FloatRect({0.f, 0.f}, {800.f, 600.f}));
-        return ball.getVelocity().y > 0.f && ball.getPosition().y == 0.f;
+        ball.bounceFromWalls(sf::FloatRect({0.f, 40.f}, {800.f, 560.f}));
+        return ball.getVelocity().y > 0.f && ball.getPosition().y == 40.f;
     });
 
     runner.add("Ball_BouncesFromPaddle", []
@@ -102,10 +107,131 @@ void addBallTests(TestRunner& runner)
         return !ball.bounceFromPaddle(paddle);
     });
 
+    runner.add("Ball_BouncesFromBrickBottom", []
+    {
+        Ball ball({120.f, 120.f}, 8.f, 300.f);
+        ball.setVelocity({0.f, -200.f});
+        bool hit = ball.bounceFromRect(sf::FloatRect({100.f, 100.f}, {60.f, 24.f}));
+        return hit && ball.getVelocity().y > 0.f;
+    });
+
+    runner.add("Ball_BouncesFromBrickSide", []
+    {
+        Ball ball({86.f, 104.f}, 8.f, 300.f);
+        ball.setVelocity({200.f, 0.f});
+        bool hit = ball.bounceFromRect(sf::FloatRect({100.f, 100.f}, {60.f, 24.f}));
+        return hit && ball.getVelocity().x < 0.f;
+    });
+
+    runner.add("Ball_NoCollisionWhenFar", []
+    {
+        Ball ball({400.f, 400.f}, 8.f, 300.f);
+        return !ball.bounceFromRect(sf::FloatRect({100.f, 100.f}, {60.f, 24.f}));
+    });
+
     runner.add("Ball_IsLostBelowScreen", []
     {
         Ball ball({400.f, 610.f}, 8.f, 300.f);
         return ball.isBelow(600.f);
+    });
+
+    runner.add("Ball_SpeedHasLimits", []
+    {
+        Ball ball({400.f, 400.f}, 8.f, 300.f);
+        ball.launch();
+        for (int i = 0; i < 100; ++i)
+            ball.changeSpeed(1.5f);
+        return ball.getSpeed() <= 600.f;
+    });
+}
+
+void addBrickTests(TestRunner& runner)
+{
+    runner.add("Brick_DestroyedAfterHits", []
+    {
+        Brick brick({0.f, 0.f}, {50.f, 20.f}, 2);
+        brick.hit();
+        bool afterFirst = brick.isDestroyed();
+        brick.hit();
+        return !afterFirst && brick.isDestroyed();
+    });
+
+    runner.add("Brick_PointsDependOnStrength", []
+    {
+        Brick weak({0.f, 0.f}, {50.f, 20.f}, 1);
+        Brick strong({0.f, 0.f}, {50.f, 20.f}, 3);
+        return strong.getPoints() > weak.getPoints();
+    });
+
+    runner.add("UnbreakableBrick_NeverDestroyed", []
+    {
+        UnbreakableBrick brick({0.f, 0.f}, {50.f, 20.f});
+        for (int i = 0; i < 10; ++i)
+            brick.hit();
+        return !brick.isDestroyed() && !brick.isBreakable();
+    });
+}
+
+void addLevelTests(TestRunner& runner)
+{
+    runner.add("Level_CreatesBricksFromLayout", []
+    {
+        Level level(std::vector<std::string>{"11", ".#"}, sf::FloatRect({0.f, 0.f}, {100.f, 40.f}), 20.f);
+        return level.getBrickCount() == 3 && !level.isCleared();
+    });
+
+    runner.add("Level_ClearedIgnoresUnbreakable", []
+    {
+        Level level(std::vector<std::string>{"#.#"}, sf::FloatRect({0.f, 0.f}, {90.f, 20.f}), 20.f);
+        return level.getBrickCount() == 2 && level.isCleared();
+    });
+
+    runner.add("Level_BallDestroysBrick", []
+    {
+        Level level(std::vector<std::string>{"1"}, sf::FloatRect({0.f, 0.f}, {100.f, 20.f}), 20.f);
+        Ball ball({40.f, 15.f}, 8.f, 300.f);
+        ball.setVelocity({0.f, -300.f});
+        bool hit = level.collide(ball) != nullptr;
+        level.removeDestroyed();
+        return hit && level.getBrickCount() == 0 && level.isCleared() && ball.getVelocity().y > 0.f;
+    });
+
+    runner.add("LevelLibrary_LayoutsAreValid", []
+    {
+        if (LevelLibrary::getCount() == 0)
+            return false;
+
+        for (int i = 0; i < LevelLibrary::getCount(); ++i)
+        {
+            const std::vector<std::string>& layout = LevelLibrary::getLayout(i);
+            for (const std::string& row : layout)
+            {
+                if (row.size() != layout[0].size())
+                    return false;
+            }
+        }
+        return true;
+    });
+}
+
+void addPlayerTests(TestRunner& runner)
+{
+    runner.add("Player_AddsPoints", []
+    {
+        Player player(3);
+        player.addPoints(50);
+        player.addPoints(-20);
+        return player.getScore() == 50;
+    });
+
+    runner.add("Player_DiesWithoutLives", []
+    {
+        Player player(2);
+        player.loseLife();
+        bool aliveAfterOne = player.isAlive();
+        player.loseLife();
+        player.loseLife();
+        return aliveAfterOne && !player.isAlive() && player.getLives() == 0;
     });
 }
 
@@ -114,6 +240,9 @@ int main(int argc, char* argv[])
     TestRunner runner;
     addPaddleTests(runner);
     addBallTests(runner);
+    addBrickTests(runner);
+    addLevelTests(runner);
+    addPlayerTests(runner);
 
     std::string filter = argc > 1 ? argv[1] : "";
     return runner.run(filter) == 0 ? 0 : 1;

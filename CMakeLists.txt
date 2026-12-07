@@ -20,6 +20,11 @@ add_library(ArkanoidCore STATIC
     src/Entity.cpp
     src/Paddle.cpp
     src/Ball.cpp
+    src/Brick.cpp
+    src/Level.cpp
+    src/LevelLibrary.cpp
+    src/Player.cpp
+    src/Hud.cpp
     src/Game.cpp)
 target_include_directories(ArkanoidCore PUBLIC src)
 target_link_libraries(ArkanoidCore PUBLIC SFML::Graphics)

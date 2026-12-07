@@ -16,7 +16,9 @@ public:
 
     void bounceFromWalls(const sf::FloatRect& field);
     bool bounceFromPaddle(const Paddle& paddle);
+    bool bounceFromRect(const sf::FloatRect& rect);
 
+    void changeSpeed(float factor);
     void setVelocity(sf::Vector2f newVelocity);
 
     sf::Vector2f getVelocity() const;

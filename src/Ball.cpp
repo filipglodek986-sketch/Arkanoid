@@ -1,6 +1,7 @@
 #include "Ball.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 Ball::Ball(sf::Vector2f position, float radius, float speed)
     : Entity(position, {radius * 2.f, radius * 2.f}),
@@ -85,6 +86,55 @@ bool Ball::bounceFromPaddle(const Paddle& paddle)
     velocity.y = -std::sqrt(speed * speed - velocity.x * velocity.x);
     setPosition({getPosition().x, paddle.getPosition().y - getSize().y});
     return true;
+}
+
+bool Ball::bounceFromRect(const sf::FloatRect& rect)
+{
+    std::optional<sf::FloatRect> overlap = getBounds().findIntersection(rect);
+    if (!overlap.has_value())
+        return false;
+
+    sf::Vector2f pos = getPosition();
+    sf::Vector2f center = getCenter();
+    sf::Vector2f rectCenter = rect.position + rect.size / 2.f;
+
+    if (overlap->size.x < overlap->size.y)
+    {
+        if (center.x < rectCenter.x)
+        {
+            pos.x -= overlap->size.x;
+            velocity.x = -std::abs(velocity.x);
+        }
+        else
+        {
+            pos.x += overlap->size.x;
+            velocity.x = std::abs(velocity.x);
+        }
+    }
+    else
+    {
+        if (center.y < rectCenter.y)
+        {
+            pos.y -= overlap->size.y;
+            velocity.y = -std::abs(velocity.y);
+        }
+        else
+        {
+            pos.y += overlap->size.y;
+            velocity.y = std::abs(velocity.y);
+        }
+    }
+
+    setPosition(pos);
+    return true;
+}
+
+void Ball::changeSpeed(float factor)
+{
+    float newSpeed = std::clamp(speed * factor, baseSpeed * 0.5f, baseSpeed * 2.f);
+    if (speed > 0.f)
+        velocity *= newSpeed / speed;
+    speed = newSpeed;
 }
 
 void Ball::setVelocity(sf::Vector2f newVelocity)

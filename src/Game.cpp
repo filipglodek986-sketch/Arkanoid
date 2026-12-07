@@ -1,21 +1,30 @@
 #include "Game.h"
 #include "Config.h"
+#include "LevelLibrary.h"
 #include <algorithm>
 #include <optional>
+#include <stdexcept>
+#include <string>
 
 Game::Game()
     : window(sf::VideoMode({static_cast<unsigned int>(Config::Width), static_cast<unsigned int>(Config::Height)}),
              "Arkanoid", sf::Style::Titlebar | sf::Style::Close),
-      state(GameState::Ready)
+      player(Config::StartLives),
+      state(GameState::Ready),
+      levelIndex(0)
 {
     window.setFramerateLimit(60);
 
+    if (!font.openFromFile(Config::FontPath))
+        throw std::runtime_error("Nie mozna wczytac czcionki: " + std::string(Config::FontPath));
+
+    hud = std::make_unique<Hud>(font);
     paddle = std::make_unique<Paddle>(sf::Vector2f((Config::Width - Config::PaddleWidth) / 2.f, Config::Height - 50.f),
                                       sf::Vector2f(Config::PaddleWidth, Config::PaddleHeight),
                                       Config::PaddleSpeed, Config::Width);
     ball = std::make_unique<Ball>(sf::Vector2f(0.f, 0.f), Config::BallRadius, Config::BallSpeed);
 
-    resetBall();
+    loadLevel(0);
 }
 
 void Game::run()
@@ -51,11 +60,34 @@ void Game::handleKey(sf::Keyboard::Key key)
     {
         ball->launch();
         state = GameState::Playing;
+        hud->hideMessage();
+    }
+    else if (key == sf::Keyboard::Key::P)
+    {
+        if (state == GameState::Playing)
+        {
+            state = GameState::Paused;
+            hud->showMessage("PAUZA");
+        }
+        else if (state == GameState::Paused)
+        {
+            state = GameState::Playing;
+            hud->hideMessage();
+        }
+    }
+    else if (key == sf::Keyboard::Key::Enter && (state == GameState::GameOver || state == GameState::Victory))
+    {
+        restart();
     }
 }
 
 void Game::update(float dt)
 {
+    hud->update(player, levelIndex + 1);
+
+    if (state != GameState::Ready && state != GameState::Playing)
+        return;
+
     paddle->setDirection(readPaddleDirection());
     paddle->update(dt);
 
@@ -69,16 +101,77 @@ void Game::update(float dt)
     ball->bounceFromWalls(getFieldArea());
     ball->bounceFromPaddle(*paddle);
 
-    if (ball->isBelow(Config::Height))
+    handleBrickCollision();
+    checkBallLost();
+    checkLevelCleared();
+}
+
+void Game::handleBrickCollision()
+{
+    Brick* brick = level->collide(*ball);
+    if (brick == nullptr)
+        return;
+
+    ball->changeSpeed(1.02f);
+
+    if (brick->isDestroyed())
+        player.addPoints(brick->getPoints());
+
+    level->removeDestroyed();
+}
+
+void Game::checkBallLost()
+{
+    if (!ball->isBelow(Config::Height))
+        return;
+
+    player.loseLife();
+
+    if (player.isAlive())
+    {
         resetBall();
+    }
+    else
+    {
+        state = GameState::GameOver;
+        hud->showMessage("KONIEC GRY - Enter od nowa");
+    }
+}
+
+void Game::checkLevelCleared()
+{
+    if (state != GameState::Playing || !level->isCleared())
+        return;
+
+    if (levelIndex + 1 < LevelLibrary::getCount())
+    {
+        loadLevel(levelIndex + 1);
+    }
+    else
+    {
+        state = GameState::Victory;
+        hud->showMessage("WYGRANA! Enter od nowa");
+    }
 }
 
 void Game::render()
 {
     window.clear(sf::Color(20, 20, 30));
+
+    level->draw(window);
     paddle->draw(window);
     ball->draw(window);
+    hud->draw(window);
+
     window.display();
+}
+
+void Game::loadLevel(int index)
+{
+    levelIndex = index;
+    sf::FloatRect area({20.f, Config::HudHeight + 40.f}, {Config::Width - 40.f, Config::BrickHeight});
+    level = std::make_unique<Level>(LevelLibrary::getLayout(index), area, Config::BrickHeight);
+    resetBall();
 }
 
 void Game::resetBall()
@@ -86,6 +179,13 @@ void Game::resetBall()
     ball->reset();
     ball->followPaddle(*paddle);
     state = GameState::Ready;
+    hud->showMessage("SPACJA - start");
+}
+
+void Game::restart()
+{
+    player = Player(Config::StartLives);
+    loadLevel(0);
 }
 
 int Game::readPaddleDirection() const
@@ -100,5 +200,5 @@ int Game::readPaddleDirection() const
 
 sf::FloatRect Game::getFieldArea() const
 {
-    return sf::FloatRect({0.f, 0.f}, {Config::Width, Config::Height});
+    return sf::FloatRect({0.f, Config::HudHeight}, {Config::Width, Config::Height - Config::HudHeight});
 }
