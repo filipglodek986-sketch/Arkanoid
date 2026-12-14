@@ -21,6 +21,8 @@ add_library(ArkanoidCore STATIC
     src/Paddle.cpp
     src/Ball.cpp
     src/Brick.cpp
+    src/Bonus.cpp
+    src/BonusFactory.cpp
     src/Level.cpp
     src/LevelLibrary.cpp
     src/Player.cpp

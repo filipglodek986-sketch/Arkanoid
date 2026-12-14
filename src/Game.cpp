@@ -3,6 +3,7 @@
 #include "LevelLibrary.h"
 #include <algorithm>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -10,6 +11,7 @@ Game::Game()
     : window(sf::VideoMode({static_cast<unsigned int>(Config::Width), static_cast<unsigned int>(Config::Height)}),
              "Arkanoid", sf::Style::Titlebar | sf::Style::Close),
       player(Config::StartLives),
+      bonusFactory(std::random_device{}(), Config::BonusChance),
       state(GameState::Ready),
       levelIndex(0)
 {
@@ -102,6 +104,7 @@ void Game::update(float dt)
     ball->bounceFromPaddle(*paddle);
 
     handleBrickCollision();
+    updateBonuses(dt);
     checkBallLost();
     checkLevelCleared();
 }
@@ -115,9 +118,28 @@ void Game::handleBrickCollision()
     ball->changeSpeed(1.02f);
 
     if (brick->isDestroyed())
+    {
         player.addPoints(brick->getPoints());
+        std::unique_ptr<Bonus> bonus = bonusFactory.tryCreate(brick->getCenter());
+        if (bonus)
+            bonuses.push_back(std::move(bonus));
+    }
 
     level->removeDestroyed();
+}
+
+void Game::updateBonuses(float dt)
+{
+    for (auto& bonus : bonuses)
+    {
+        bonus->update(dt);
+        if (bonus->getBounds().findIntersection(paddle->getBounds()).has_value())
+            bonus->collect(*paddle, *ball, player);
+    }
+
+    bonuses.erase(std::remove_if(bonuses.begin(), bonuses.end(),
+                                 [](const std::unique_ptr<Bonus>& bonus) { return bonus->isCollected() || bonus->isBelow(Config::Height); }),
+                  bonuses.end());
 }
 
 void Game::checkBallLost()
@@ -126,6 +148,7 @@ void Game::checkBallLost()
         return;
 
     player.loseLife();
+    bonuses.clear();
 
     if (player.isAlive())
     {
@@ -159,6 +182,8 @@ void Game::render()
     window.clear(sf::Color(20, 20, 30));
 
     level->draw(window);
+    for (const auto& bonus : bonuses)
+        bonus->draw(window);
     paddle->draw(window);
     ball->draw(window);
     hud->draw(window);
@@ -171,11 +196,13 @@ void Game::loadLevel(int index)
     levelIndex = index;
     sf::FloatRect area({20.f, Config::HudHeight + 40.f}, {Config::Width - 40.f, Config::BrickHeight});
     level = std::make_unique<Level>(LevelLibrary::getLayout(index), area, Config::BrickHeight);
+    bonuses.clear();
     resetBall();
 }
 
 void Game::resetBall()
 {
+    paddle->resetWidth();
     ball->reset();
     ball->followPaddle(*paddle);
     state = GameState::Ready;

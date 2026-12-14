@@ -1,4 +1,6 @@
 #include "Ball.h"
+#include "Bonus.h"
+#include "BonusFactory.h"
 #include "Brick.h"
 #include "Level.h"
 #include "LevelLibrary.h"
@@ -32,6 +34,22 @@ void addPaddleTests(TestRunner& runner)
         paddle.setDirection(-1);
         paddle.update(10.f);
         return paddle.getPosition().x >= 0.f;
+    });
+
+    runner.add("Paddle_WidenHasLimit", []
+    {
+        Paddle paddle({300.f, 500.f}, {100.f, 16.f}, 400.f, 800.f);
+        for (int i = 0; i < 10; ++i)
+            paddle.widen();
+        return paddle.getSize().x <= 180.f && paddle.getSize().x > 100.f;
+    });
+
+    runner.add("Paddle_ResetWidth", []
+    {
+        Paddle paddle({300.f, 500.f}, {100.f, 16.f}, 400.f, 800.f);
+        paddle.widen();
+        paddle.resetWidth();
+        return paddle.getSize().x == 100.f;
     });
 }
 
@@ -235,6 +253,55 @@ void addPlayerTests(TestRunner& runner)
     });
 }
 
+void addBonusTests(TestRunner& runner)
+{
+    runner.add("Bonus_FallsDown", []
+    {
+        std::unique_ptr<Bonus> bonus = BonusFactory::create(BonusType::Widen, {100.f, 100.f});
+        bonus->update(1.f);
+        return bonus->getPosition().y > 100.f;
+    });
+
+    runner.add("Bonus_WidenPaddle", []
+    {
+        Paddle paddle({300.f, 500.f}, {100.f, 16.f}, 400.f, 800.f);
+        Ball ball({0.f, 0.f}, 8.f, 300.f);
+        Player player(3);
+        std::unique_ptr<Bonus> bonus = BonusFactory::create(BonusType::Widen, {0.f, 0.f});
+        bonus->collect(paddle, ball, player);
+        return paddle.getSize().x > 100.f && bonus->isCollected();
+    });
+
+    runner.add("Bonus_ExtraLife", []
+    {
+        Paddle paddle({300.f, 500.f}, {100.f, 16.f}, 400.f, 800.f);
+        Ball ball({0.f, 0.f}, 8.f, 300.f);
+        Player player(3);
+        std::unique_ptr<Bonus> bonus = BonusFactory::create(BonusType::ExtraLife, {0.f, 0.f});
+        bonus->collect(paddle, ball, player);
+        bonus->collect(paddle, ball, player);
+        return player.getLives() == 4;
+    });
+
+    runner.add("Bonus_SlowBall", []
+    {
+        Paddle paddle({300.f, 500.f}, {100.f, 16.f}, 400.f, 800.f);
+        Ball ball({0.f, 0.f}, 8.f, 300.f);
+        Player player(3);
+        ball.launch();
+        std::unique_ptr<Bonus> bonus = BonusFactory::create(BonusType::SlowBall, {0.f, 0.f});
+        bonus->collect(paddle, ball, player);
+        return ball.getSpeed() < 300.f;
+    });
+
+    runner.add("BonusFactory_RespectsChance", []
+    {
+        BonusFactory never(1, 0.f);
+        BonusFactory always(1, 1.f);
+        return never.tryCreate({100.f, 100.f}) == nullptr && always.tryCreate({100.f, 100.f}) != nullptr;
+    });
+}
+
 int main(int argc, char* argv[])
 {
     TestRunner runner;
@@ -243,6 +310,7 @@ int main(int argc, char* argv[])
     addBrickTests(runner);
     addLevelTests(runner);
     addPlayerTests(runner);
+    addBonusTests(runner);
 
     std::string filter = argc > 1 ? argv[1] : "";
     return runner.run(filter) == 0 ? 0 : 1;

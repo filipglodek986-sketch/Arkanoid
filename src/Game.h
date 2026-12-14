@@ -1,11 +1,14 @@
 #pragma once
 #include "Ball.h"
+#include "Bonus.h"
+#include "BonusFactory.h"
 #include "Hud.h"
 #include "Level.h"
 #include "Paddle.h"
 #include "Player.h"
 #include <SFML/Graphics.hpp>
 #include <memory>
+#include <vector>
 
 enum class GameState
 {
@@ -27,6 +30,7 @@ private:
     void handleKey(sf::Keyboard::Key key);
     void update(float dt);
     void handleBrickCollision();
+    void updateBonuses(float dt);
     void checkBallLost();
     void checkLevelCleared();
     void render();
@@ -43,7 +47,9 @@ private:
     std::unique_ptr<Paddle> paddle;
     std::unique_ptr<Ball> ball;
     std::unique_ptr<Level> level;
+    std::vector<std::unique_ptr<Bonus>> bonuses;
     Player player;
+    BonusFactory bonusFactory;
     GameState state;
     int levelIndex;
 };

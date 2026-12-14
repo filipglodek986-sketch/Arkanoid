@@ -15,6 +15,10 @@ struct Config
 
     static constexpr float BrickHeight = 24.f;
 
+    static constexpr float BonusSize = 20.f;
+    static constexpr float BonusSpeed = 150.f;
+    static constexpr float BonusChance = 0.2f;
+
     static constexpr int StartLives = 3;
 
     static constexpr const char* FontPath = "C:/Windows/Fonts/arial.ttf";
